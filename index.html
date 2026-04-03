@@ -638,6 +638,10 @@
     <div id="header">
       <h1>Theological Notes</h1>
       <p id="note-count"></p>
+      <div id="header-actions" style="margin-top:6px;display:flex;gap:6px;">
+        <button id="export-btn" style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.09);color:#475569;border-radius:6px;padding:3px 9px;font-size:10px;cursor:pointer;font-family:inherit;">Export JSON</button>
+        <button id="reset-btn" style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.09);color:#475569;border-radius:6px;padding:3px 9px;font-size:10px;cursor:pointer;font-family:inherit;">Reset</button>
+      </div>
     </div>
 
     <div id="search-wrap">
@@ -730,7 +734,7 @@ const CATS = {
 // ─────────────────────────────────────────────────────────────
 // NOTES
 // ─────────────────────────────────────────────────────────────
-const notes = [
+const SEED_NOTES = [
 
   // ── BARTH / SYSTEMATIC ────────────────────────────────────
   { id: "resurrection-reshapes-time", title: "Resurrection Reshapes Time",
@@ -1377,7 +1381,7 @@ Evil has no independent existence — it is always a corruption of something goo
 // ─────────────────────────────────────────────────────────────
 // LINKS
 // ─────────────────────────────────────────────────────────────
-const links = [
+const SEED_LINKS = [
   { source: "resurrection-reshapes-time", target: "time-question",          concepts: "resurrection, time, two ages" },
   { source: "resurrection-reshapes-time", target: "time",                   concepts: "resurrection reshapes time, Hauerwas" },
   { source: "resurrection-reshapes-time", target: "impossible-possibility",  concepts: "resurrection, Barth" },
@@ -1499,6 +1503,76 @@ const links = [
   { source: "evil-cross-truth",            target: "judgement",                  concepts: "cross, judgment, truth, Augustine" },
 ];
 
+// Mutable working copies (populated from storage or seeds below)
+let notes = [], links = [];
+
+
+
+// ─────────────────────────────────────────────────────────────
+// PERSISTENCE  –  localStorage save / load
+// ─────────────────────────────────────────────────────────────
+const STORAGE_KEY = 'theology-graph-v2';
+
+function persistData() {
+  try {
+    const payload = {
+      notes: notes.map(n => ({ ...n })),
+      links: links.map(l => ({
+        source:   typeof l.source === 'object' ? l.source.id : l.source,
+        target:   typeof l.target === 'object' ? l.target.id : l.target,
+        concepts: l.concepts
+      }))
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    showToast('Saved');
+  } catch(e) { console.warn('localStorage save failed:', e); }
+}
+
+function loadStoredData() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (Array.isArray(p.notes) && Array.isArray(p.links)) return p;
+    }
+  } catch(e) {}
+  return null;
+}
+
+const _stored = loadStoredData();
+// notes / links are already declared as let above – populate now
+notes.length = 0; links.length = 0;
+(_stored ? _stored.notes : SEED_NOTES).forEach(n => notes.push(n));
+(_stored ? _stored.links : SEED_LINKS).forEach(l => links.push(l));
+
+// ── Toast ──────────────────────────────────────────────────
+function showToast(msg) {
+  let t = document.getElementById('persist-toast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'persist-toast';
+    Object.assign(t.style, {
+      position:'fixed', bottom:'80px', left:'50%',
+      transform:'translateX(-50%) translateY(10px)',
+      background:'rgba(52,211,153,0.15)',
+      border:'1px solid rgba(52,211,153,0.3)',
+      color:'#34d399', borderRadius:'20px',
+      padding:'6px 16px', fontSize:'12px', fontWeight:'600',
+      zIndex:'999', opacity:'0',
+      transition:'opacity 0.25s, transform 0.25s',
+      pointerEvents:'none', whiteSpace:'nowrap'
+    });
+    document.body.appendChild(t);
+  }
+  t.textContent = msg;
+  t.style.opacity = '1';
+  t.style.transform = 'translateX(-50%) translateY(0)';
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => {
+    t.style.opacity = '0';
+    t.style.transform = 'translateX(-50%) translateY(10px)';
+  }, 1800);
+}
 
 // ─────────────────────────────────────────────────────────────
 // D3 SETUP
@@ -1595,6 +1669,7 @@ function rebuildGraph() {
   simulation.force("link").links(links);
   simulation.alpha(0.2).restart();
   document.getElementById("note-count").textContent = `${notes.length} notes \xb7 ${links.length} connections`;
+  persistData();
 }
 
 rebuildGraph();
@@ -1699,6 +1774,7 @@ function openEditor(d) {
       d.content.split(/\n\n+/).filter(p => p.trim())
       .map(p => `<p>${p.replace(/\n/g, "<br>")}</p>`).join("");
     document.getElementById("panel-content").scrollTop = 0;
+    persistData();
   };
   document.getElementById("cancel-btn").onclick = showViewMode;
 }
@@ -1924,6 +2000,7 @@ document.getElementById('ec-save').onclick = () => {
   const errEl    = document.getElementById('ec-error');
   if (!concepts) { errEl.textContent = 'Concept label cannot be empty.'; return; }
   _editConnLink.concepts = concepts;
+  persistData();
   closeModal('modal-edit-conn');
   const nd = notes.find(n => n.id === _editConnSource.id);
   if (nd) activateNode(nd);
